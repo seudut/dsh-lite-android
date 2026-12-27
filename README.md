@@ -29,9 +29,10 @@
   - 之后只要 dsh-pocket / DSH 进程不重启，App 会保持登录；
   - dsh-pocket / DSH 重启后需要重新输入一次（与浏览器行为相同）。
 
-## 功能（v2.0.0）
+## 功能（v2.0.1）
 
 - **零浮标界面**：没有顶部栏、没有主机名文字、没有悬浮按钮，WebView 占满全部可用区域。
+- **锁定竖屏**：主界面固定为竖屏，不随手机旋转切换为横屏。
 - **可配置入口地址**：
   - 首次启动显示配置页，输入 `https://<dsh-host>/`（只接受合法的 HTTPS 地址）后保存；
   - 之后可**长按桌面 DSH 图标 → 「修改地址」**，或在连接失败页点「修改地址」；
@@ -57,7 +58,7 @@
 
 ### 2. 手机端安装
 
-1. 把 `dsh-lite-2.0.0.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
+1. 把 `dsh-lite-2.0.1.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
 2. 允许安装未知来源应用后打开 APK 安装；应用名为 **DSH**。
 3. 确认手机已经连上对应的局域网，或打开 Tailscale 并连入同一 tailnet（自建 Headscale 需 MagicDNS 能解析 `<dsh-host>`）。
 
@@ -79,7 +80,7 @@
 ### 5. 升级
 
 - 直接覆盖安装新版本 APK（与旧版使用同一签名，数据保留）。
-- 从 v1.0.0 升级到 v2.0.0 需要重新填一次地址（v1.0.0 使用硬编码地址）；从 v1.1.x 升级无需重新配置。
+- 从 v1.0.0 升级到 v2.x 需要重新填一次地址（v1.0.0 使用硬编码地址）；从 v1.1.x 升级无需重新配置。
 - 同一时间只保存一个入口地址。
 
 ### 6. HyperOS / MIUI 建议
@@ -92,7 +93,7 @@
 | 项 | 值 |
 |---|---|
 | 应用名 | DSH |
-| versionName / versionCode | `2.0.0` / `6` |
+| versionName / versionCode | `2.0.1` / `7` |
 | minSdk / targetSdk / compileSdk | 26 (Android 8.0) / 34 / 35 |
 | APK 体积 | ~29 KB |
 | applicationId | 见 `app/build.gradle` |
@@ -116,7 +117,7 @@ GitHub Actions 工作流：`.github/workflows/build-apk.yml`
   - `DSH_SIGNING_KEY_B64`：PKCS#8 DER 私钥的 base64（单行，无换行）
   - `DSH_SIGNING_CERT_B64`：X.509 证书 PEM 的 base64（单行，无换行）
 - 流程：Temurin JDK 17 + Gradle 8.11.1 → `gradle assembleRelease`（未签名）→ `zipalign` → `apksigner sign`（v2/v3 签名）→ `apksigner verify` + `aapt2 dump badging` + SHA-256
-- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.0.0.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
+- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.0.1.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
 
 签名密钥只在本地 `signing/`（已 gitignore）和 GitHub Secrets 中，并另行做了加密离线备份；**私钥丢失将无法覆盖升级已安装的 App**。
 
@@ -133,7 +134,7 @@ app/src/main/res/values/                   # 主题、颜色、文案
 
 ## 版本简化记录
 
-- `2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
+- `2.0.1`：主界面锁定竖屏；`2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
 - `1.1.3`：移除右上角齿轮浮标；`1.1.2`：移除顶部栏只留浮标并新增长按快捷方式；`1.1.1`：顶部栏瘦身；`1.1.0`：支持可配置地址与新图标；`1.0.0`：初版。
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
