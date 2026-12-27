@@ -135,3 +135,5 @@ app/src/main/res/values/                   # 主题、颜色、文案
 
 - `2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
 - `1.1.3`：移除右上角齿轮浮标；`1.1.2`：移除顶部栏只留浮标并新增长按快捷方式；`1.1.1`：顶部栏瘦身；`1.1.0`：支持可配置地址与新图标；`1.0.0`：初版。
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
