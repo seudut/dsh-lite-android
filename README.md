@@ -1,63 +1,111 @@
 # DSH Lite for Android
 
-一个最小化的 Android WebView 壳，把你自己的 DSH 私有 tailnet 入口
-变成手机上一个独立的 App（独立图标、独立最近任务），
-不再和浏览器里的其他标签混在一起。
+一个最小化的 Android WebView 壳：把电脑上的 **DeepSeek Harness（DSH）+ [dsh-pocket](https://github.com/shaobeichen/dsh-pocket)** 提供的手机访问入口，变成 Android 上一个独立的 App（独立图标、独立最近任务、独立 Cookie 会话），不再和浏览器里的其他标签页混在一起。
 
-**不修改** `dsh-pocket`、Caddy 或 Headscale；登录、权限、DSH Web UI 和实时同步仍全部由
-现有链路负责（Tailscale/Headscale 隧道 → 本地 HTTPS 反向代理 → dsh-pocket）。
+> 本 App **不是**独立的 DSH 客户端，不包含模型、Agent 或任何服务器端能力；它只负责在 WebView 中加载你已配置好的 dsh-pocket HTTPS 入口，并补齐独立 App 的体验。
 
-> 说明：README 已对入口域名、内部端口、包标识和签名指纹做脱敏；实际值以仓库源码、
-> 本机配置和构建产物为准。
+```
+电脑：DSH + dsh-pocket（鉴权 / 反向代理 / 移动端适配）
+        │  你自行配置的 HTTPS 入口（例如 Tailscale / Headscale tailnet 内的反向代理）
+        ▼
+手机：DSH Lite App（纯 WebView 容器）
+```
 
-## 行为（v1.1.3）
+> 文档中的 `<dsh-host>`、`<dsh-url>` 等均为占位符；真实入口域名、端口与签名指纹不写入 README。
 
-- 可配置入口：首次启动显示配置页，输入 `https://<dsh-host>/`（仅支持 HTTPS）后保存；
-  之后长按桌面 DSH 图标选「修改地址」，或在连接失败页点「修改地址」，可随时修改或切换主机。
-  地址保存在 App 私有 SharedPreferences，
-  **源码与 APK 不内置任何真实地址**；修改地址后重新加载并保留登录 Cookie（同一主机免重登）
-- 零浮标界面：没有任何顶部栏、主机名文字或悬浮按钮，WebView 占满全部可用区域
-- 独立 App：纯 Java 单 Activity，无第三方 SDK、无统计、无后台服务、无推送
-- 自适应图标：蓝紫渐变背景 + 白色终端窗口/提示符
-- 持久登录：WebView 使用自己的 Cookie 容器，App 重启后保持登录；退出时 `CookieManager.flush()`
-- JavaScript / DOM Storage / 数据库开启，WebSocket 正常透传
-- 文件上传：接管 `<input type=file>`，用系统文件选择器（支持多选）
-- 下载：`http(s)` 链接交给系统 `DownloadManager`，带上 WebView 的 Cookie，保存到系统「下载」目录
-- 站外链接：非当前配置入口域名的 http(s) 链接、`mailto:`、`tel:` 交给系统浏览器/拨号等外部应用
-- 返回键：先网页后退；没有历史时退到后台
-- 错误页：主页面网络错误、5xx、TLS 证书错误时显示「无法连接到 DSH」+ 重试/修改地址按钮
-- 安全：仅 HTTPS、禁止明文流量与混合内容、禁止 file URL 跨域访问、关闭备份
+## 与 dsh-pocket 如何配合
+
+- **dsh-pocket** 负责电脑端：在 DSH 进程内起本机反向代理、处理 Host/Origin 改写、访问密码与登录态、WebSocket 同步、移动端布局适配。
+- **DSH Lite** 负责手机端：只做 WebView 容器，加载 dsh-pocket 暴露出来的 HTTPS 页面；页面里看到的仍是完整的 DSH 界面。
+- 本 App **不修改** `dsh-pocket`、DSH、Caddy 或 Headscale；登录、权限、实时同步全部由现有链路负责。
+- 前提：
+
+  1. 电脑端 DSH 已安装并启用 `dsh-pocket` 插件；
+  2. 手机能访问 dsh-pocket 的 HTTPS 入口（同一局域网直连，或通过 Tailscale / 自建 Headscale 连入 tailnet 后经反向代理访问）；
+  3. HTTPS 证书被 Android 信任（WebView 遇到证书错误会直接停止加载并提示）。
+
+- 登录态说明：
+  - App 内的 Cookie 与浏览器不共享，首次需要在 App 内输入一次 dsh-pocket 的访问密码；
+  - 之后只要 dsh-pocket / DSH 进程不重启，App 会保持登录；
+  - dsh-pocket / DSH 重启后需要重新输入一次（与浏览器行为相同）。
+
+## 功能（v2.0.0）
+
+- **零浮标界面**：没有顶部栏、没有主机名文字、没有悬浮按钮，WebView 占满全部可用区域。
+- **可配置入口地址**：
+  - 首次启动显示配置页，输入 `https://<dsh-host>/`（只接受合法的 HTTPS 地址）后保存；
+  - 之后可**长按桌面 DSH 图标 → 「修改地址」**，或在连接失败页点「修改地址」；
+  - 地址保存在 App 私有 SharedPreferences，**源码与 APK 都不内置任何真实地址**；
+  - 修改地址后会重新加载；同一主机免重登，换主机时新主机需要重新登录。
+- **自适应图标**：蓝紫渐变背景 + 白色终端窗口 / 提示符。
+- 独立 App：纯 Java 单 Activity，无第三方 SDK、无统计、无后台服务、无推送。
+- 持久登录：WebView 使用自己的 Cookie 容器，App 重启后保持登录；退出时 `CookieManager.flush()`。
+- 完整 Web 能力：JavaScript / DOM Storage / 数据库开启，WebSocket 正常透传。
+- 文件上传：接管 `<input type=file>`，调用系统文件选择器（支持多选）。
+- 文件下载：`http(s)` 链接交给系统 `DownloadManager`，自动带上 WebView Cookie，保存到系统「下载」目录。
+- 站外链接：非当前入口域名的 http(s) 链接、`mailto:`、`tel:` 交给系统浏览器 / 拨号等外部应用。
+- 返回键：先网页后退；没有网页历史时退到后台。
+- 错误页：主页面网络错误、5xx、TLS 证书错误时显示「无法连接到 DSH」+「重试」/「修改地址」按钮。
+- 安全：仅 HTTPS、禁止明文流量与混合内容、禁止 file URL 跨域访问、关闭备份。
+
+## 安装与使用
+
+### 1. 电脑端准备（dsh-pocket）
+
+1. 在电脑上的 DSH 中安装并启用 `dsh-pocket`，按插件设置页完成手机访问配置（局域网或公网/tailnet 入口、访问密码等）。
+2. 拿到一个**手机可访问的 HTTPS 地址**，例如通过你自己的反向代理/Tailscale Serve 把 dsh-pocket 入口发布为 `https://<dsh-host>/`。本 App 只接受 `https://`。
+
+### 2. 手机端安装
+
+1. 把 `dsh-lite-2.0.0.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
+2. 允许安装未知来源应用后打开 APK 安装；应用名为 **DSH**。
+3. 确认手机已经连上对应的局域网，或打开 Tailscale 并连入同一 tailnet（自建 Headscale 需 MagicDNS 能解析 `<dsh-host>`）。
+
+### 3. 首次打开
+
+1. 打开 DSH App，会看到「配置 DSH 地址」页面；
+2. 输入你的 dsh-pocket HTTPS 入口 `https://<dsh-host>/`，点「连接」；
+3. 页面加载出 dsh-pocket 的访问验证页后，输入**访问密码**（局域网访问密码或你配置的密码）；
+4. 登录成功后进入 DSH 主界面，之后 App 会记住地址与登录态。
+
+### 4. 修改地址
+
+- **长按桌面上的 DSH 图标 → 修改地址**；
+- 或在连接失败页点「修改地址」；
+- 输入新的 `https://` 地址并保存，App 会立即重新加载。
+
+> 部分安卓桌面需要 App 至少启动过一次才显示长按快捷方式；如果桌面没有显示，可先用连接失败页的入口。
+
+### 5. 升级
+
+- 直接覆盖安装新版本 APK（与旧版使用同一签名，数据保留）。
+- 从 v1.0.0 升级到 v2.0.0 需要重新填一次地址（v1.0.0 使用硬编码地址）；从 v1.1.x 升级无需重新配置。
+- 同一时间只保存一个入口地址。
+
+### 6. HyperOS / MIUI 建议
+
+- 「设置 → 应用 → DSH → 省电策略」设为**无限制**，并视需要打开「自启动」，减少切到后台后 WebView 被冻结或断连。
+- 本 App 没有常驻前台服务，锁屏通知也不支持（见下方限制）。
 
 ## 包信息
 
 | 项 | 值 |
 |---|---|
-| applicationId | 见 `app/build.gradle`（已脱敏） |
 | 应用名 | DSH |
-| versionName / versionCode | `1.1.3` / `5` |
+| versionName / versionCode | `2.0.0` / `6` |
 | minSdk / targetSdk / compileSdk | 26 (Android 8.0) / 34 / 35 |
-| APK 体积 | ~25 KB |
+| APK 体积 | ~29 KB |
+| applicationId | 见 `app/build.gradle` |
 | 签名证书 | CN=DSH Lite (RSA 2048, 有效期至 2036) |
 | 证书 SHA-256 | 见构建产物 `verify.txt`（不在 README 记录） |
 
-## 安装
+## 已知限制
 
-1. 把 `dsh-lite-1.1.3.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
-2. 在手机上允许安装未知来源应用，打开 APK 安装。
-3. 确认手机上的 Tailscale 已连接（自建 Headscale + MagicDNS 能解析 `<dsh-host>`），打开 DSH App。
-4. 首次会看到「配置 DSH 地址」页面，输入 `https://<dsh-host>/` 并点「连接」；
-   之后会看到 dsh-pocket 的访问验证页，输入**局域网访问密码**；之后 App 记住登录状态。
-   - 登录态和浏览器不共享：App 内重新登录一次即可。
-   - dsh-pocket / DSH 重启后需要重新输入一次密码（与浏览器行为相同）。
-   - 从 v1.0.0 升级后需要重新填一次地址（新版本不再硬编码）。
-
-## 已知限制（v1）
-
-- **没有锁屏/后台通知**：Android WebView 不支持 Web Push；当前 dsh-pocket 版本也没有
-  Service Worker。agent 跑完/待审批的通知仍需靠现有渠道（如飞书插件）。
+- **没有锁屏/后台通知**：Android WebView 不支持 Web Push，dsh-pocket 当前版本也没有 Service Worker；agent 跑完或待审批的通知需走现有渠道（例如飞书插件）。
 - 退到后台后系统可能冻结 WebView / 断开连接；回到前台 DSH 会自行重连，未恢复时点错误页「重试」。
 - `blob:` / `data:` 链接的下载暂不支持（会提示），DSH 内通过 JS 生成的导出文件可能受影响。
-- 没有地址栏、自动更新、相机/麦克风权限；同一时间只连接一个入口（可在设置里切换地址）。
+- 没有地址栏、自动更新、相机 / 麦克风权限；同一时间只连接一个入口。
+- 完全依赖 dsh-pocket 的网页：dsh-pocket 未启用、入口不可达或证书不被信任时无法使用。
 
 ## 构建与发布
 
@@ -67,23 +115,23 @@ GitHub Actions 工作流：`.github/workflows/build-apk.yml`
 - 所需仓库 Secrets：
   - `DSH_SIGNING_KEY_B64`：PKCS#8 DER 私钥的 base64（单行，无换行）
   - `DSH_SIGNING_CERT_B64`：X.509 证书 PEM 的 base64（单行，无换行）
-- 流程：Temurin JDK 17 + Gradle 8.11.1 → `gradle assembleRelease`（未签名）→
-  `zipalign` → `apksigner sign`（v2/v3 签名）→ `apksigner verify` + `aapt2 dump badging` + SHA-256
-- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-1.1.3.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
+- 流程：Temurin JDK 17 + Gradle 8.11.1 → `gradle assembleRelease`（未签名）→ `zipalign` → `apksigner sign`（v2/v3 签名）→ `apksigner verify` + `aapt2 dump badging` + SHA-256
+- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.0.0.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
 
-签名密钥只保存在本地 `signing/`（已 gitignore）和 GitHub Secrets 中；**私钥丢失将无法覆盖升级已安装的 App**。
+签名密钥只在本地 `signing/`（已 gitignore）和 GitHub Secrets 中，并另行做了加密离线备份；**私钥丢失将无法覆盖升级已安装的 App**。
 
 ## 目录
 
 ```
 app/src/main/AndroidManifest.xml
-app/src/main/java/.../MainActivity.java
-app/src/main/res/...           # 主题、颜色、自适应图标
-.github/workflows/build-apk.yml
+app/src/main/java/.../MainActivity.java     # 单 Activity：WebView、配置页、错误页、文件选择/下载
+app/src/main/res/xml/shortcuts.xml         # 长按桌面图标的「修改地址」快捷方式
+app/src/main/res/drawable/                 # 自适应图标、设置图标
+app/src/main/res/values/                   # 主题、颜色、文案
+.github/workflows/build-apk.yml            # 读取 Secrets 签名并产出 APK
 ```
 
-## 后续可加（等实际试用反馈再定）
+## 版本简化记录
 
-- 原生通知（本地通知或前台服务）/ 快捷审批
-- 可配置入口地址（多主机）
-- PWA manifest + Service Worker（配合现有 HTTPS 可直接用 Chrome 安装）
+- `2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
+- `1.1.3`：移除右上角齿轮浮标；`1.1.2`：移除顶部栏只留浮标并新增长按快捷方式；`1.1.1`：顶部栏瘦身；`1.1.0`：支持可配置地址与新图标；`1.0.0`：初版。
