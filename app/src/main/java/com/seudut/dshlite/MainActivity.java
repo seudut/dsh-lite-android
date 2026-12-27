@@ -56,6 +56,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final String PREFS_NAME = "dsh_lite";
     private static final String KEY_URL = "server_url";
+    private static final String ACTION_EDIT_SERVER = "com.seudut.dshlite.ACTION_EDIT_SERVER";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -68,7 +69,6 @@ public class MainActivity extends Activity {
     private TextView errorDetail;
     private LinearLayout setupView;
     private EditText setupInput;
-    private TextView hostText;
     private ValueCallback<Uri[]> filePathCallback;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -79,7 +79,6 @@ public class MainActivity extends Activity {
         buildUi();
         configureWebView();
         currentUrl = normalizeUrl(prefs.getString(KEY_URL, ""));
-        updateHostLabel();
         boolean restored = false;
         if (savedInstanceState != null && currentUrl != null) {
             restored = webView.restoreState(savedInstanceState) != null;
@@ -89,42 +88,20 @@ public class MainActivity extends Activity {
         } else if (!restored) {
             showSetup();
         }
+        if (ACTION_EDIT_SERVER.equals(getIntent().getAction())) {
+            getIntent().setAction(null);
+            if (currentUrl != null) {
+                showSettingsDialog();
+            }
+        }
     }
 
     private void buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.page_bg));
 
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(10), 0, dp(2), 0);
-        topBar.setBackgroundColor(getColor(R.color.page_bg));
-
-        hostText = new TextView(this);
-        hostText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        hostText.setTextColor(Color.parseColor("#6B7280"));
-        hostText.setSingleLine(true);
-        hostText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        topBar.addView(hostText, new LinearLayout.LayoutParams(0, WC, 1f));
-
-        ImageButton settings = new ImageButton(this);
-        settings.setImageResource(R.drawable.ic_settings);
-        settings.setBackgroundColor(Color.TRANSPARENT);
-        settings.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        settings.setPadding(dp(5), dp(5), dp(5), dp(5));
-        settings.setContentDescription("修改服务器地址");
-        settings.setOnClickListener(v -> showSettingsDialog());
-        topBar.addView(settings, new LinearLayout.LayoutParams(dp(28), dp(28)));
-        root.addView(topBar, new LinearLayout.LayoutParams(MP, dp(30)));
-
-        View divider = new View(this);
-        divider.setBackgroundColor(Color.parseColor("#E5E7EB"));
-        root.addView(divider, new LinearLayout.LayoutParams(MP, 1));
-
         FrameLayout content = new FrameLayout(this);
-        root.addView(content, new LinearLayout.LayoutParams(MP, 0, 1f));
+        root.addView(content, new FrameLayout.LayoutParams(MP, MP));
 
         webView = new WebView(this);
         webView.setBackgroundColor(getColor(R.color.page_bg));
@@ -183,6 +160,20 @@ public class MainActivity extends Activity {
         setupView = buildSetupView();
         setupView.setVisibility(View.GONE);
         content.addView(setupView, new FrameLayout.LayoutParams(MP, MP));
+
+        ImageButton settings = new ImageButton(this);
+        settings.setImageResource(R.drawable.ic_settings);
+        settings.setBackgroundColor(Color.TRANSPARENT);
+        settings.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        settings.setPadding(dp(4), dp(4), dp(4), dp(4));
+        settings.setAlpha(0.62f);
+        settings.setContentDescription("修改服务器地址");
+        settings.setOnClickListener(v -> showSettingsDialog());
+        FrameLayout.LayoutParams gearLp =
+                new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.END);
+        gearLp.topMargin = dp(2);
+        gearLp.rightMargin = dp(2);
+        root.addView(settings, gearLp);
 
         setContentView(root);
     }
@@ -269,7 +260,6 @@ public class MainActivity extends Activity {
         progressBar.setVisibility(View.GONE);
         setupInput.setText(currentUrl == null ? "" : currentUrl);
         setupView.setVisibility(View.VISIBLE);
-        updateHostLabel();
     }
 
     private void showSettingsDialog() {
@@ -310,7 +300,6 @@ public class MainActivity extends Activity {
     private void saveAndLoad(String url) {
         prefs.edit().putString(KEY_URL, url).apply();
         currentUrl = url;
-        updateHostLabel();
         errorView.setVisibility(View.GONE);
         progressBar.setVisibility(View.GONE);
         setupView.setVisibility(View.GONE);
@@ -323,18 +312,6 @@ public class MainActivity extends Activity {
         if (url != null) {
             webView.loadUrl(url);
         }
-    }
-
-    private void updateHostLabel() {
-        if (hostText == null) {
-            return;
-        }
-        if (currentUrl == null) {
-            hostText.setText("未配置服务器");
-            return;
-        }
-        String host = Uri.parse(currentUrl).getHost();
-        hostText.setText(host == null ? currentUrl : host);
     }
 
     private static String normalizeUrl(String raw) {
@@ -615,6 +592,18 @@ public class MainActivity extends Activity {
             CookieManager.getInstance().flush();
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (ACTION_EDIT_SERVER.equals(intent.getAction())) {
+            intent.setAction(null);
+            if (currentUrl != null) {
+                showSettingsDialog();
+            }
+        }
     }
 
     @Override

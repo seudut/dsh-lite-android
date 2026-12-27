@@ -10,11 +10,13 @@
 > 说明：README 已对入口域名、内部端口、包标识和签名指纹做脱敏；实际值以仓库源码、
 > 本机配置和构建产物为准。
 
-## 行为（v1.1.1）
+## 行为（v1.1.2）
 
 - 可配置入口：首次启动显示配置页，输入 `https://<dsh-host>/`（仅支持 HTTPS）后保存；
-  之后点顶部栏右侧齿轮可随时修改或切换主机。地址保存在 App 私有 SharedPreferences，
+  之后点右上角半透明小齿轮，或长按桌面 DSH 图标选「修改地址」，可随时修改或切换主机。
+  地址保存在 App 私有 SharedPreferences，
   **源码与 APK 不内置任何真实地址**；修改地址后重新加载并保留登录 Cookie（同一主机免重登）
+- 极简顶部：不再占用任何布局高度，无主机名文字、无顶部栏；只在右上角保留 26dp 半透明齿轮浮标
 - 独立 App：纯 Java 单 Activity，无第三方 SDK、无统计、无后台服务、无推送
 - 自适应图标：蓝紫渐变背景 + 白色终端窗口/提示符
 - 持久登录：WebView 使用自己的 Cookie 容器，App 重启后保持登录；退出时 `CookieManager.flush()`
@@ -32,7 +34,7 @@
 |---|---|
 | applicationId | 见 `app/build.gradle`（已脱敏） |
 | 应用名 | DSH |
-| versionName / versionCode | `1.1.1` / `3` |
+| versionName / versionCode | `1.1.2` / `4` |
 | minSdk / targetSdk / compileSdk | 26 (Android 8.0) / 34 / 35 |
 | APK 体积 | ~25 KB |
 | 签名证书 | CN=DSH Lite (RSA 2048, 有效期至 2036) |
@@ -40,7 +42,7 @@
 
 ## 安装
 
-1. 把 `dsh-lite-1.1.1.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
+1. 把 `dsh-lite-1.1.2.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
 2. 在手机上允许安装未知来源应用，打开 APK 安装。
 3. 确认手机上的 Tailscale 已连接（自建 Headscale + MagicDNS 能解析 `<dsh-host>`），打开 DSH App。
 4. 首次会看到「配置 DSH 地址」页面，输入 `https://<dsh-host>/` 并点「连接」；
@@ -67,7 +69,7 @@ GitHub Actions 工作流：`.github/workflows/build-apk.yml`
   - `DSH_SIGNING_CERT_B64`：X.509 证书 PEM 的 base64（单行，无换行）
 - 流程：Temurin JDK 17 + Gradle 8.11.1 → `gradle assembleRelease`（未签名）→
   `zipalign` → `apksigner sign`（v2/v3 签名）→ `apksigner verify` + `aapt2 dump badging` + SHA-256
-- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-1.1.1.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
+- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-1.1.2.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
 
 签名密钥只保存在本地 `signing/`（已 gitignore）和 GitHub Secrets 中；**私钥丢失将无法覆盖升级已安装的 App**。
 

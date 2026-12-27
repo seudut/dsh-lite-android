@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_settings"
+        android:shortcutDisabledMessage="@string/shortcut_disabled"
+        android:shortcutId="edit_server"
+        android:shortcutLongLabel="@string/shortcut_edit_server_long"
+        android:shortcutShortLabel="@string/shortcut_edit_server_short">
+        <intent
+            android:action="com.seudut.dshlite.ACTION_EDIT_SERVER"
+            android:targetClass="com.seudut.dshlite.MainActivity"
+            android:targetPackage="com.seudut.dshlite" />
+    </shortcut>
+</shortcuts>

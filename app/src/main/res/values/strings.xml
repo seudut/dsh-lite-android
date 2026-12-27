@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DSH</string>
+    <string name="shortcut_edit_server_short">修改地址</string>
+    <string name="shortcut_edit_server_long">修改 DSH 服务器地址</string>
+    <string name="shortcut_disabled">请先打开 DSH</string>
 </resources>
