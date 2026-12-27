@@ -37,7 +37,6 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -49,8 +48,9 @@ import java.util.List;
 /**
  * Minimal WebView shell for DSH Pocket served on a private tailnet.
  *
- * The entry URL is configured in the app (first launch or the top-bar settings button)
- * and persisted in app-private SharedPreferences. No tailnet hostname is compiled in.
+ * The entry URL is configured in the app (first launch, the launcher "Edit address"
+ * shortcut, or the error page) and persisted in app-private SharedPreferences.
+ * No tailnet hostname is compiled in and no in-app chrome is drawn over the web UI.
  * dsh-pocket remains the single place that handles auth and the DSH web app does all the work.
  */
 public class MainActivity extends Activity {
@@ -160,20 +160,6 @@ public class MainActivity extends Activity {
         setupView = buildSetupView();
         setupView.setVisibility(View.GONE);
         content.addView(setupView, new FrameLayout.LayoutParams(MP, MP));
-
-        ImageButton settings = new ImageButton(this);
-        settings.setImageResource(R.drawable.ic_settings);
-        settings.setBackgroundColor(Color.TRANSPARENT);
-        settings.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        settings.setPadding(dp(4), dp(4), dp(4), dp(4));
-        settings.setAlpha(0.62f);
-        settings.setContentDescription("修改服务器地址");
-        settings.setOnClickListener(v -> showSettingsDialog());
-        FrameLayout.LayoutParams gearLp =
-                new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.END);
-        gearLp.topMargin = dp(2);
-        gearLp.rightMargin = dp(2);
-        root.addView(settings, gearLp);
 
         setContentView(root);
     }
