@@ -99,12 +99,12 @@ public class MainActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(16), 0, dp(4), 0);
+        topBar.setPadding(dp(10), 0, dp(2), 0);
         topBar.setBackgroundColor(getColor(R.color.page_bg));
 
         hostText = new TextView(this);
-        hostText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        hostText.setTextColor(Color.parseColor("#374151"));
+        hostText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        hostText.setTextColor(Color.parseColor("#6B7280"));
         hostText.setSingleLine(true);
         hostText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         topBar.addView(hostText, new LinearLayout.LayoutParams(0, WC, 1f));
@@ -113,11 +113,11 @@ public class MainActivity extends Activity {
         settings.setImageResource(R.drawable.ic_settings);
         settings.setBackgroundColor(Color.TRANSPARENT);
         settings.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        settings.setPadding(dp(10), dp(10), dp(10), dp(10));
+        settings.setPadding(dp(5), dp(5), dp(5), dp(5));
         settings.setContentDescription("修改服务器地址");
         settings.setOnClickListener(v -> showSettingsDialog());
-        topBar.addView(settings, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        root.addView(topBar, new LinearLayout.LayoutParams(MP, dp(44)));
+        topBar.addView(settings, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        root.addView(topBar, new LinearLayout.LayoutParams(MP, dp(30)));
 
         View divider = new View(this);
         divider.setBackgroundColor(Color.parseColor("#E5E7EB"));
