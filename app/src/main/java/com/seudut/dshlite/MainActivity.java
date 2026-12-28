@@ -87,9 +87,22 @@ public class MainActivity extends Activity {
                 if(!c){return;}
                 var last=window.__dshLiteThemeColor;
                 if(c===last){window.__dshLiteThemeCandidate='';window.__dshLiteThemeCount=0;return;}
+                var isDark=false;
+                var m=c.match(/rgba?\\(\\s*([0-9.]+)[,\\s]+([0-9.]+)[,\\s]+([0-9.]+)/);
+                if(m){
+                  var lum=(0.2126*parseFloat(m[1])+0.7152*parseFloat(m[2])+0.0722*parseFloat(m[3]))/255;
+                  isDark=lum<0.5;
+                }
+                if(isDark){
+                  window.__dshLiteThemeColor=c;
+                  window.__dshLiteThemeCandidate='';
+                  window.__dshLiteThemeCount=0;
+                  if(window.DshLiteTheme&&window.DshLiteTheme.setColor){window.DshLiteTheme.setColor(c);}
+                  return;
+                }
                 if(c===window.__dshLiteThemeCandidate){window.__dshLiteThemeCount=(window.__dshLiteThemeCount||0)+1;}
                 else {window.__dshLiteThemeCandidate=c;window.__dshLiteThemeCount=1;}
-                if(window.__dshLiteThemeCount>=3){
+                if(window.__dshLiteThemeCount>=4){
                   window.__dshLiteThemeColor=c;
                   window.__dshLiteThemeCandidate='';
                   window.__dshLiteThemeCount=0;
@@ -504,6 +517,11 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
+                view.evaluateJavascript(THEME_PROBE_JS, null);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
                 view.evaluateJavascript(THEME_PROBE_JS, null);
             }
 
