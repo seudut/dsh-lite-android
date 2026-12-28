@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "dsh_lite";
     private static final String KEY_URL = "server_url";
     private static final String KEY_THEME_COLOR = "theme_color";
+    private static final String KEY_DSH_COLOR = "dsh_theme_color";
     private static final String KEY_LAST_ACTIVE = "last_active";
     private static final long IDLE_TIMEOUT_MS = 24L * 60L * 60L * 1000L;
     private static final String ACTION_EDIT_SERVER = "com.seudut.dshlite.ACTION_EDIT_SERVER";
@@ -74,6 +75,9 @@ public class MainActivity extends Activity {
             "rgba?\\(\\s*([0-9.]+)(?:\\s*,\\s*|\\s+)([0-9.]+)(?:\\s*,\\s*|\\s+)([0-9.]+)");
     private static final String THEME_PROBE_JS = """
             (function(){try{
+              var isLogin=function(){
+                try{return !!document.querySelector('form[action="/pocket-login"]');}catch(e){return false;}
+              };
               var read=function(){
                 var c='';
                 var m=document.querySelector('meta[name="theme-color"]');
@@ -82,7 +86,23 @@ public class MainActivity extends Activity {
                 if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent'){c=getComputedStyle(document.documentElement).backgroundColor;}
                 return c||'';
               };
+              var setAppTheme=function(c){
+                window.__dshLiteThemeColor=c;
+                window.__dshLiteThemeCandidate='';
+                window.__dshLiteThemeCount=0;
+                if(window.DshLiteTheme&&window.DshLiteTheme.setTheme){window.DshLiteTheme.setTheme(c,'app');}
+              };
               var send=function(){
+                if(isLogin()){
+                  if(!window.__dshLiteLoginSent){
+                    window.__dshLiteLoginSent=true;
+                    window.__dshLiteThemeColor='';
+                    window.__dshLiteThemeCandidate='';
+                    window.__dshLiteThemeCount=0;
+                    if(window.DshLiteTheme&&window.DshLiteTheme.setTheme){window.DshLiteTheme.setTheme('','login');}
+                  }
+                  return;
+                }
                 var c=read();
                 if(!c){return;}
                 var last=window.__dshLiteThemeColor;
@@ -93,21 +113,10 @@ public class MainActivity extends Activity {
                   var lum=(0.2126*parseFloat(m[1])+0.7152*parseFloat(m[2])+0.0722*parseFloat(m[3]))/255;
                   isDark=lum<0.5;
                 }
-                if(isDark){
-                  window.__dshLiteThemeColor=c;
-                  window.__dshLiteThemeCandidate='';
-                  window.__dshLiteThemeCount=0;
-                  if(window.DshLiteTheme&&window.DshLiteTheme.setColor){window.DshLiteTheme.setColor(c);}
-                  return;
-                }
+                if(isDark){setAppTheme(c);return;}
                 if(c===window.__dshLiteThemeCandidate){window.__dshLiteThemeCount=(window.__dshLiteThemeCount||0)+1;}
                 else {window.__dshLiteThemeCandidate=c;window.__dshLiteThemeCount=1;}
-                if(window.__dshLiteThemeCount>=4){
-                  window.__dshLiteThemeColor=c;
-                  window.__dshLiteThemeCandidate='';
-                  window.__dshLiteThemeCount=0;
-                  if(window.DshLiteTheme&&window.DshLiteTheme.setColor){window.DshLiteTheme.setColor(c);}
-                }
+                if(window.__dshLiteThemeCount>=4){setAppTheme(c);}
               };
               if(!window.__dshLiteThemeHook){window.__dshLiteThemeHook=true;send();setInterval(send,500);}
             }catch(e){}})();
@@ -143,6 +152,12 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         buildUi();
         configureWebView();
+        if (!prefs.contains(KEY_DSH_COLOR)) {
+            int priorColor = prefs.getInt(KEY_THEME_COLOR, Integer.MIN_VALUE);
+            if (priorColor != Integer.MIN_VALUE) {
+                prefs.edit().putInt(KEY_DSH_COLOR, priorColor).apply();
+            }
+        }
         int savedColor = prefs.getInt(KEY_THEME_COLOR, Integer.MIN_VALUE);
         if (savedColor != Integer.MIN_VALUE) {
             applySystemBars(savedColor);
@@ -163,6 +178,9 @@ public class MainActivity extends Activity {
         if (sessionExpired && currentUrl != null) {
             clearWebViewSession(() -> {
                 markActive();
+                int loginColor = getColor(R.color.page_bg);
+                prefs.edit().putInt(KEY_THEME_COLOR, loginColor).apply();
+                applySystemBars(loginColor);
                 Toast.makeText(this, expiredMessage, Toast.LENGTH_LONG).show();
                 webView.clearHistory();
                 loadUrl(currentUrl);
@@ -511,6 +529,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 progressBar.setVisibility(View.VISIBLE);
+                maybeApplyAfterLoginTheme(url);
             }
 
             @Override
@@ -522,6 +541,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageCommitVisible(WebView view, String url) {
+                maybeApplyAfterLoginTheme(url);
                 view.evaluateJavascript(THEME_PROBE_JS, null);
             }
 
@@ -666,13 +686,23 @@ public class MainActivity extends Activity {
      */
     private final class ThemeBridge {
         @JavascriptInterface
-        public void setColor(String cssColor) {
+        public void setTheme(String cssColor, String kind) {
+            if ("login".equals(kind)) {
+                final int loginColor = getColor(R.color.page_bg);
+                prefs.edit().putInt(KEY_THEME_COLOR, loginColor).apply();
+                runOnUiThread(() -> applySystemBars(loginColor));
+                return;
+            }
             final Integer color = parseCssColor(cssColor);
             if (color == null) {
                 return;
             }
-            if (prefs.getInt(KEY_THEME_COLOR, Integer.MIN_VALUE) != color) {
-                prefs.edit().putInt(KEY_THEME_COLOR, color).apply();
+            if (prefs.getInt(KEY_THEME_COLOR, Integer.MIN_VALUE) != color
+                    || prefs.getInt(KEY_DSH_COLOR, Integer.MIN_VALUE) != color) {
+                prefs.edit()
+                        .putInt(KEY_THEME_COLOR, color)
+                        .putInt(KEY_DSH_COLOR, color)
+                        .apply();
             }
             runOnUiThread(() -> applySystemBars(color));
         }
@@ -714,6 +744,19 @@ public class MainActivity extends Activity {
 
     private static int clampColor(int value) {
         return Math.max(0, Math.min(255, value));
+    }
+
+    /**
+     * After the dsh-pocket login form succeeds it redirects to /?dsh-pocket-auth=1.
+     * Apply the remembered DSH app theme immediately for that document so the bars
+     * do not stay in the light login-page colors while the dark DSH page paints.
+     */
+    private void maybeApplyAfterLoginTheme(String url) {
+        if (url != null && url.contains("dsh-pocket-auth=1")) {
+            int color = prefs.getInt(KEY_DSH_COLOR,
+                    prefs.getInt(KEY_THEME_COLOR, getColor(R.color.page_bg)));
+            applySystemBars(color);
+        }
     }
 
     private void applySystemBars(int color) {
@@ -851,6 +894,9 @@ public class MainActivity extends Activity {
         if (currentUrl != null && isIdleExpired()) {
             clearWebViewSession(() -> {
                 markActive();
+                int loginColor = getColor(R.color.page_bg);
+                prefs.edit().putInt(KEY_THEME_COLOR, loginColor).apply();
+                applySystemBars(loginColor);
                 errorView.setVisibility(View.GONE);
                 setupView.setVisibility(View.GONE);
                 progressBar.setVisibility(View.GONE);
