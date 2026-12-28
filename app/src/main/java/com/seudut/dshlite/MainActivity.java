@@ -134,6 +134,17 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private int lastSystemBarColor = Integer.MIN_VALUE;
     private boolean firstResume = true;
+    private boolean themeProbeActive = false;
+
+    private final Runnable themeProbePump = new Runnable() {
+        @Override
+        public void run() {
+            if (webView != null && themeProbeActive) {
+                webView.evaluateJavascript(THEME_PROBE_JS, null);
+                webView.postDelayed(this, 100L);
+            }
+        }
+    };
 
     private final Runnable activityHeartbeat = new Runnable() {
         @Override
@@ -530,12 +541,17 @@ public class MainActivity extends Activity {
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 progressBar.setVisibility(View.VISIBLE);
                 maybeApplyAfterLoginTheme(url);
+                themeProbeActive = true;
+                view.removeCallbacks(themeProbePump);
+                view.post(themeProbePump);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
+                themeProbeActive = false;
+                view.removeCallbacks(themeProbePump);
                 view.evaluateJavascript(THEME_PROBE_JS, null);
             }
 
@@ -752,10 +768,8 @@ public class MainActivity extends Activity {
      * do not stay in the light login-page colors while the dark DSH page paints.
      */
     private void maybeApplyAfterLoginTheme(String url) {
-        if (url != null && url.contains("dsh-pocket-auth=1")) {
-            int color = prefs.getInt(KEY_DSH_COLOR,
-                    prefs.getInt(KEY_THEME_COLOR, getColor(R.color.page_bg)));
-            applySystemBars(color);
+        if (url != null && url.contains("dsh-pocket-auth=1") && prefs.contains(KEY_DSH_COLOR)) {
+            applySystemBars(prefs.getInt(KEY_DSH_COLOR, getColor(R.color.page_bg)));
         }
     }
 
@@ -857,8 +871,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         markActive();
+        themeProbeActive = false;
         if (webView != null) {
             webView.removeCallbacks(activityHeartbeat);
+            webView.removeCallbacks(themeProbePump);
         }
         if (webView != null) {
             webView.onPause();
@@ -912,7 +928,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        themeProbeActive = false;
         if (webView != null) {
+            webView.removeCallbacks(themeProbePump);
+            webView.removeCallbacks(activityHeartbeat);
             webView.stopLoading();
             webView.loadUrl("about:blank");
             webView.setWebChromeClient(null);
