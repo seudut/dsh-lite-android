@@ -2,18 +2,41 @@ name: build-apk
 
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch, tag or commit to build as a test APK'
+        required: false
+        default: 'main'
   push:
     tags:
-      - 'v*'
+      - 'v[0-9]*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - name: Validate release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          TAG="$GITHUB_REF_NAME"
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag must match vX.Y.Z, got: $TAG"
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
+            echo "::error::Release tag $TAG must point to the tip of main"
+            exit 1
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -43,14 +66,25 @@ jobs:
           printf '%s' "$SIGNING_CERT_B64" | base64 -d > signing/cert.pem
           chmod 600 signing/key.pk8
 
-      - name: Zipalign and sign
+      - name: Zipalign, sign and collect metadata
+        id: package
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
           echo "Using build-tools: $BUILD_TOOLS"
-          VERSION="$(sed -n 's/.*versionName "\([^"]*\)".*/\1/p' app/build.gradle | head -1)"
           UNSIGNED="app/build/outputs/apk/release/app-release-unsigned.apk"
+          BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$UNSIGNED")"
+          VERSION="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p" | head -1)"
+          VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.* versionCode='\([^']*\)'.*/\1/p" | head -1)"
+          if [ -z "$VERSION" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Could not read versionName/versionCode from the built APK"
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$VERSION" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::APK versionName $VERSION does not match release tag $GITHUB_REF_NAME"
+            exit 1
+          fi
           OUT="dist/dsh-lite-${VERSION}.apk"
           "$BUILD_TOOLS/zipalign" -p -f 4 "$UNSIGNED" "dist/aligned.apk"
           "$BUILD_TOOLS/apksigner" sign \
@@ -60,13 +94,38 @@ jobs:
             "dist/aligned.apk"
           rm -f "dist/aligned.apk"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT" | tee dist/verify.txt
-          "$BUILD_TOOLS/aapt2" dump badging "$OUT" | head -20 | tee dist/badging.txt
+          "$BUILD_TOOLS/aapt2" dump badging "$OUT" > dist/badging.txt
+          head -20 dist/badging.txt
           shasum -a 256 "$OUT" | tee dist/sha256.txt
+          {
+            echo "versionName=${VERSION}"
+            echo "versionCode=${VERSION_CODE}"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "tag=$(git describe --tags --exact-match HEAD 2>/dev/null || true)"
+          } > dist/version.txt
+          cat dist/version.txt
+          echo "version_name=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dsh-lite-apk
+          name: dsh-lite-apk-${{ steps.package.outputs.version_name }}
           path: |
             dist/*.apk
             dist/*.txt
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.apk dist/*.txt --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              dist/*.apk dist/*.txt \
+              --title "DSH Lite ${GITHUB_REF_NAME}" \
+              --generate-notes \
+              --verify-tag
+          fi

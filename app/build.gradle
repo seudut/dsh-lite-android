@@ -2,6 +2,41 @@ plugins {
     id 'com.android.application'
 }
 
+def runGit = { List<String> args ->
+    def exec = providers.exec {
+        commandLine(['git'] + args)
+        ignoreExitValue = true
+    }
+    exec.result.get().exitValue == 0 ? exec.standardOutput.asText.get().trim() : null
+}
+
+def commitCount = runGit(['rev-list', '--count', 'HEAD'])?.toInteger()
+def describe = runGit(['describe', '--tags', '--long', '--match', 'v[0-9]*', '--dirty'])
+def computedVersionName = null
+if (describe) {
+    def match = describe =~ /^v(\d+\.\d+\.\d+)-(\d+)-g([0-9a-f]+)(-dirty)?$/
+    if (match.matches()) {
+        def baseVersion = match[0][1]
+        def distance = match[0][2] as int
+        def sha = match[0][3]
+        def dirty = match[0][4] != null
+        computedVersionName = (distance == 0 && !dirty)
+                ? baseVersion
+                : "${baseVersion}-dev.${distance}+${sha}${dirty ? '.dirty' : ''}"
+    }
+}
+
+def versionCodeOverride = providers.gradleProperty('versionCodeOverride').getOrNull()
+def versionNameOverride = providers.gradleProperty('versionNameOverride').getOrNull()
+def resolvedVersionCode = versionCodeOverride != null ? versionCodeOverride.toInteger() : commitCount
+def resolvedVersionName = versionNameOverride != null ? versionNameOverride : computedVersionName
+
+if (resolvedVersionCode == null || resolvedVersionName == null) {
+    throw new GradleException(
+            'Cannot derive version from Git (need full history and a vX.Y.Z tag). ' +
+            'Pass -PversionCodeOverride=<n> and -PversionNameOverride=<x.y.z> to override.')
+}
+
 android {
     namespace 'com.seudut.dshlite'
     compileSdk 35
@@ -10,8 +45,8 @@ android {
         applicationId "com.seudut.dshlite"
         minSdk 26
         targetSdk 34
-        versionCode 18
-        versionName "2.2.5"
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
     }
 
     buildTypes {

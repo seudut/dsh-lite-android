@@ -31,7 +31,7 @@
   - 强制停止（force-stop）DSH Lite 后再打开，也会立即清除本地登录 Cookie 并要求重新输入访问密码；
   - dsh-pocket / DSH 重启后需要重新输入一次（与浏览器行为相同）。
 
-## 功能（v2.2.5）
+## 功能
 
 - **零浮标界面**：没有顶部栏、没有主机名文字、没有悬浮按钮，WebView 占满全部可用区域。
 - **锁定竖屏**：主界面固定为竖屏，不随手机旋转切换为横屏。
@@ -66,7 +66,7 @@
 
 ### 2. 手机端安装
 
-1. 把 `dsh-lite-2.2.5.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
+1. 把构建出的 `dsh-lite-<version>.apk`（或 [GitHub Releases](https://github.com/seudut/dsh-lite-android/releases) 中的正式版）传到手机（USB / 网盘 / Taildrop 均可）。
 2. 允许安装未知来源应用后打开 APK 安装；应用名为 **DSH**。
 3. 确认手机已经连上对应的局域网，或打开 Tailscale 并连入同一 tailnet（自建 Headscale 需 MagicDNS 能解析 `<dsh-host>`）。
 
@@ -102,7 +102,7 @@
 | 项 | 值 |
 |---|---|
 | 应用名 | DSH |
-| versionName / versionCode | `2.2.5` / `18` |
+| 版本号 | 由 Git 标签与提交数自动生成（见「构建与发布」） |
 | minSdk / targetSdk / compileSdk | 26 (Android 8.0) / 34 / 35 |
 | APK 体积 | ~29 KB |
 | applicationId | 见 `app/build.gradle` |
@@ -119,14 +119,39 @@
 
 ## 构建与发布
 
+版本号不写进源码，构建时由 Git 自动推导：
+
+- `versionName`：当前提交干净且正好位于 `vX.Y.Z` 标签上时为 `X.Y.Z`；否则为 `<最近标签>-dev.<距标签提交数>+<短 SHA>`（工作区有改动时追加 `.dirty`）。
+- `versionCode`：`git rev-list --count HEAD`，每次提交自动递增，保证新构建可以覆盖安装旧版本。
+- 构建需要完整 Git 历史和标签（CI 使用 `fetch-depth: 0`）；没有 Git 元数据时可用 `-PversionNameOverride=... -PversionCodeOverride=...` 手动指定。
+
+### 测试构建（中间版本）
+
+- 触发：在 Actions 里手动运行 `build-apk`（可填分支 / 标签 / 提交，默认 `main`），或在本地执行 `gradle assembleRelease` 后自行签名。
+- 产物：`dsh-lite-<versionName>.apk`，例如 `dsh-lite-2.2.5-dev.1+468103a.apk`；上传为 Actions Artifact `dsh-lite-apk-<versionName>`，包含 APK、`verify.txt`、`badging.txt`、`sha256.txt`、`version.txt`。
+- 不打标签、不创建 GitHub Release；与正式版使用同一 `applicationId` 和签名，只要 `versionCode` 不低于手机已装版本即可直接覆盖安装。
+
+### 正式发布
+
+1. 确认待发布提交就是 `main` 的最新提交，并且已经用测试包在手机上验证过。
+2. 打 annotated tag 并推送：
+
+   ```bash
+   git tag -a v2.3.0 -m "v2.3.0"
+   git push origin v2.3.0
+   ```
+
+3. 工作流自动校验标签（必须匹配 `vX.Y.Z` 且指向 `main` 顶端）、构建、签名，并创建 GitHub Release；附件为 `dsh-lite-2.3.0.apk`、`verify.txt`、`badging.txt`、`sha256.txt`、`version.txt`。
+4. 不需要版本号提交，也不在普通提交信息中附加版本号。
+
+更新日志与正式安装包见 [GitHub Releases](https://github.com/seudut/dsh-lite-android/releases)。
+
 GitHub Actions 工作流：`.github/workflows/build-apk.yml`
 
-- 触发：`workflow_dispatch` 或推送 `v*` 标签
 - 所需仓库 Secrets：
   - `DSH_SIGNING_KEY_B64`：PKCS#8 DER 私钥的 base64（单行，无换行）
   - `DSH_SIGNING_CERT_B64`：X.509 证书 PEM 的 base64（单行，无换行）
 - 流程：Temurin JDK 17 + Gradle 8.11.1 → `gradle assembleRelease`（未签名）→ `zipalign` → `apksigner sign`（v2/v3 签名）→ `apksigner verify` + `aapt2 dump badging` + SHA-256
-- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.2.5.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
 
 签名密钥只在本地 `signing/`（已 gitignore）和 GitHub Secrets 中，并另行做了加密离线备份；**私钥丢失将无法覆盖升级已安装的 App**。
 
@@ -138,12 +163,11 @@ app/src/main/java/.../MainActivity.java     # 单 Activity：WebView、配置页
 app/src/main/res/xml/shortcuts.xml         # 长按桌面图标的「修改地址」快捷方式
 app/src/main/res/drawable/                 # 自适应图标、设置图标
 app/src/main/res/values/                   # 主题、颜色、文案
-.github/workflows/build-apk.yml            # 读取 Secrets 签名并产出 APK
+.github/workflows/build-apk.yml            # 构建签名测试包；标签推送时发布 GitHub Release
 ```
 
-## 版本简化记录
+## 版本记录
 
-- `2.2.5`：透明背景时用 `color-scheme`/`data-ds-dark-theme` 判断深色并回退到 `#151517`，修复 DSH 加载页系统栏仍为浅色；`2.2.4`：忽略透明背景颜色，修复握手过渡页顶部变黑；`2.2.3`：新增页面加载期间的 100ms 探测注入泵；`2.2.2`：区分登录页与 DSH 页主题；`2.2.1`：深色立即应用、浅色稳定采样并提前探测；`2.2.0`：强制停止（force-stop）后下次打开也视为过期，需重新输入密码（Android 11+，基于系统退出原因记录）；`2.1.0`：App 内 1 天空闲自动过期（清除本地登录 Cookie，需重新输入 dsh-pocket 密码）；`2.0.5`：主题色稳定采样，消除冷启动过渡期间状态栏闪白；`2.0.4`：冷启动不闪白（持久化主题色 + 深色闪屏）；`2.0.3`：修复深色模式下弹出键盘时底部闪白；`2.0.2`：状态栏 / 导航栏颜色与图标跟随 DSH 深浅色主题；`2.0.1`：主界面锁定竖屏；`2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
-- `1.1.3`：移除右上角齿轮浮标；`1.1.2`：移除顶部栏只留浮标并新增长按快捷方式；`1.1.1`：顶部栏瘦身；`1.1.0`：支持可配置地址与新图标；`1.0.0`：初版。
+版本号与更新日志以 Git 标签和 [GitHub Releases](https://github.com/seudut/dsh-lite-android/releases) 为准，不再在 README 中逐版本维护。
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
