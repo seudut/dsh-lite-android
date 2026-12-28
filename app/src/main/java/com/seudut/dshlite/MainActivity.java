@@ -60,6 +60,7 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private static final String PREFS_NAME = "dsh_lite";
     private static final String KEY_URL = "server_url";
+    private static final String KEY_THEME_COLOR = "theme_color";
     private static final String ACTION_EDIT_SERVER = "com.seudut.dshlite.ACTION_EDIT_SERVER";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -99,6 +100,10 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         buildUi();
         configureWebView();
+        int savedColor = prefs.getInt(KEY_THEME_COLOR, Integer.MIN_VALUE);
+        if (savedColor != Integer.MIN_VALUE) {
+            applySystemBars(savedColor);
+        }
         currentUrl = normalizeUrl(prefs.getString(KEY_URL, ""));
         boolean restored = false;
         if (savedInstanceState != null && currentUrl != null) {
@@ -119,13 +124,13 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         rootView = new FrameLayout(this);
-        rootView.setBackgroundColor(getColor(R.color.page_bg));
+        rootView.setBackgroundColor(getColor(R.color.splash_bg));
 
         FrameLayout content = new FrameLayout(this);
         rootView.addView(content, new FrameLayout.LayoutParams(MP, MP));
 
         webView = new WebView(this);
-        webView.setBackgroundColor(getColor(R.color.page_bg));
+        webView.setBackgroundColor(getColor(R.color.splash_bg));
         content.addView(webView, new FrameLayout.LayoutParams(MP, MP));
 
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -547,6 +552,9 @@ public class MainActivity extends Activity {
             final Integer color = parseCssColor(cssColor);
             if (color == null) {
                 return;
+            }
+            if (prefs.getInt(KEY_THEME_COLOR, Integer.MIN_VALUE) != color) {
+                prefs.edit().putInt(KEY_THEME_COLOR, color).apply();
             }
             runOnUiThread(() -> applySystemBars(color));
         }
