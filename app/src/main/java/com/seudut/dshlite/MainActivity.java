@@ -85,6 +85,15 @@ public class MainActivity extends Activity {
                 if(!c&&document.body){c=getComputedStyle(document.body).backgroundColor;}
                 if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent'){c=getComputedStyle(document.documentElement).backgroundColor;}
                 if(c==='rgba(0, 0, 0, 0)'||c==='transparent'){c='';}
+                if(!c){
+                  try{
+                    var cs=(getComputedStyle(document.documentElement).colorScheme||'').toLowerCase();
+                    var darkHint=(cs.indexOf('dark')>=0&&cs.indexOf('light')<0)
+                      ||(cs.indexOf('dark')>=0&&cs.indexOf('light')>=0&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)
+                      ||!!(document.body&&document.body.hasAttribute('data-ds-dark-theme'));
+                    if(darkHint){c='rgb(21, 21, 23)';}
+                  }catch(e){}
+                }
                 return c||'';
               };
               var setAppTheme=function(c){

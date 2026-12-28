@@ -31,14 +31,14 @@
   - 强制停止（force-stop）DSH Lite 后再打开，也会立即清除本地登录 Cookie 并要求重新输入访问密码；
   - dsh-pocket / DSH 重启后需要重新输入一次（与浏览器行为相同）。
 
-## 功能（v2.2.4）
+## 功能（v2.2.5）
 
 - **零浮标界面**：没有顶部栏、没有主机名文字、没有悬浮按钮，WebView 占满全部可用区域。
 - **锁定竖屏**：主界面固定为竖屏，不随手机旋转切换为横屏。
 - **系统栏跟随主题**：状态栏 / 导航栏颜色跟随 DSH 页面背景（浅色 / 深色模式自动同步），深浅色图标自动切换，看起来更像全屏。
 - **深色模式键盘过渡**：根布局与窗口背景同步主题色，软键盘弹出 / 收起时不再闪出白色区域。
 - **冷启动无白闪**：记住上次页面主题色并在启动瞬间应用；冷启动窗口 / Android 12+ 闪屏使用深色底，避免从后台杀掉后重开时顶部闪白。
-- **登录页 / DSH 页分开识别**：dsh-pocket 密码页（检测登录表单）固定使用浅色系统栏；DSH 页按主题色设置（深色立即应用，浅色连续 4 次采样一致才应用，忽略启动过渡期间的瞬时浅色）。force-stop / 空闲过期清 Cookie 后立即切到浅色登录页配色；登录成功后若已记住 DSH 主题色则在跳转时立即套用；此外从 `onPageStarted` 起每 100ms 注入一次探测脚本直到页面加载完成，深色页面 DOM 一出现就切换系统栏。透明背景（`rgba(0,0,0,0)` / `transparent`）会被忽略，避免握手过渡页出现黑色系统栏。
+- **登录页 / DSH 页分开识别**：dsh-pocket 密码页（检测登录表单）固定使用浅色系统栏；DSH 页按主题色设置（深色立即应用，浅色连续 4 次采样一致才应用，忽略启动过渡期间的瞬时浅色）。force-stop / 空闲过期清 Cookie 后立即切到浅色登录页配色；登录成功后若已记住 DSH 主题色则在跳转时立即套用；此外从 `onPageStarted` 起每 100ms 注入一次探测脚本直到页面加载完成，深色页面 DOM 一出现就切换系统栏。透明背景（`rgba(0,0,0,0)` / `transparent`）会被忽略；若背景暂时透明但 `html color-scheme` 或 `body[data-ds-dark-theme]` 已表明是深色，则使用 DSH 深色画布色 `#151517`。
 - **1 天空闲过期**：记录最后一次打开/使用时间；超过 24 小时未打开 App，下次启动时清空 WebView 中 dsh-pocket 的登录 Cookie（含 `dsh_pocket_token`）并回到访问验证页，需要重新输入 dsh-pocket 密码。打开 App 本身就算一次交互并会续期；App 在前台时每分钟续期一次。该超时只作用于 DSH Lite 的本地 Cookie，不修改 dsh-pocket 服务端（服务端 Cookie 仍为 30 天有效期）。
 - **强制停止即过期**：Android 11+ 会记录上一次进程退出原因；如果上次是用户强制停止（Settings / adb 的 force-stop，`ApplicationExitInfo` 的 `REASON_USER_REQUESTED`），下次打开时同样立即清除本地登录 Cookie 并要求重新输入密码，不必等 24 小时。正常返回退出、切后台、系统内存回收、应用升级（`PACKAGE_UPDATED`）不触发此项，仍按 1 天空闲规则处理。
 - **可配置入口地址**：
@@ -66,7 +66,7 @@
 
 ### 2. 手机端安装
 
-1. 把 `dsh-lite-2.2.4.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
+1. 把 `dsh-lite-2.2.5.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
 2. 允许安装未知来源应用后打开 APK 安装；应用名为 **DSH**。
 3. 确认手机已经连上对应的局域网，或打开 Tailscale 并连入同一 tailnet（自建 Headscale 需 MagicDNS 能解析 `<dsh-host>`）。
 
@@ -102,7 +102,7 @@
 | 项 | 值 |
 |---|---|
 | 应用名 | DSH |
-| versionName / versionCode | `2.2.4` / `17` |
+| versionName / versionCode | `2.2.5` / `18` |
 | minSdk / targetSdk / compileSdk | 26 (Android 8.0) / 34 / 35 |
 | APK 体积 | ~29 KB |
 | applicationId | 见 `app/build.gradle` |
@@ -126,7 +126,7 @@ GitHub Actions 工作流：`.github/workflows/build-apk.yml`
   - `DSH_SIGNING_KEY_B64`：PKCS#8 DER 私钥的 base64（单行，无换行）
   - `DSH_SIGNING_CERT_B64`：X.509 证书 PEM 的 base64（单行，无换行）
 - 流程：Temurin JDK 17 + Gradle 8.11.1 → `gradle assembleRelease`（未签名）→ `zipalign` → `apksigner sign`（v2/v3 签名）→ `apksigner verify` + `aapt2 dump badging` + SHA-256
-- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.2.4.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
+- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.2.5.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
 
 签名密钥只在本地 `signing/`（已 gitignore）和 GitHub Secrets 中，并另行做了加密离线备份；**私钥丢失将无法覆盖升级已安装的 App**。
 
@@ -143,7 +143,7 @@ app/src/main/res/values/                   # 主题、颜色、文案
 
 ## 版本简化记录
 
-- `2.2.4`：忽略透明背景颜色，修复 DSH 握手过渡页（正在进入…）顶部变黑；`2.2.3`：新增页面加载期间的 100ms 探测注入泵；`2.2.2`：区分登录页与 DSH 页主题；`2.2.1`：深色立即应用、浅色稳定采样并提前探测；`2.2.0`：强制停止（force-stop）后下次打开也视为过期，需重新输入密码（Android 11+，基于系统退出原因记录）；`2.1.0`：App 内 1 天空闲自动过期（清除本地登录 Cookie，需重新输入 dsh-pocket 密码）；`2.0.5`：主题色稳定采样，消除冷启动过渡期间状态栏闪白；`2.0.4`：冷启动不闪白（持久化主题色 + 深色闪屏）；`2.0.3`：修复深色模式下弹出键盘时底部闪白；`2.0.2`：状态栏 / 导航栏颜色与图标跟随 DSH 深浅色主题；`2.0.1`：主界面锁定竖屏；`2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
+- `2.2.5`：透明背景时用 `color-scheme`/`data-ds-dark-theme` 判断深色并回退到 `#151517`，修复 DSH 加载页系统栏仍为浅色；`2.2.4`：忽略透明背景颜色，修复握手过渡页顶部变黑；`2.2.3`：新增页面加载期间的 100ms 探测注入泵；`2.2.2`：区分登录页与 DSH 页主题；`2.2.1`：深色立即应用、浅色稳定采样并提前探测；`2.2.0`：强制停止（force-stop）后下次打开也视为过期，需重新输入密码（Android 11+，基于系统退出原因记录）；`2.1.0`：App 内 1 天空闲自动过期（清除本地登录 Cookie，需重新输入 dsh-pocket 密码）；`2.0.5`：主题色稳定采样，消除冷启动过渡期间状态栏闪白；`2.0.4`：冷启动不闪白（持久化主题色 + 深色闪屏）；`2.0.3`：修复深色模式下弹出键盘时底部闪白；`2.0.2`：状态栏 / 导航栏颜色与图标跟随 DSH 深浅色主题；`2.0.1`：主界面锁定竖屏；`2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
 - `1.1.3`：移除右上角齿轮浮标；`1.1.2`：移除顶部栏只留浮标并新增长按快捷方式；`1.1.1`：顶部栏瘦身；`1.1.0`：支持可配置地址与新图标；`1.0.0`：初版。
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
