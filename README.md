@@ -27,9 +27,10 @@
 - 登录态说明：
   - App 内的 Cookie 与浏览器不共享，首次需要在 App 内输入一次 dsh-pocket 的访问密码；
   - 之后只要 dsh-pocket / DSH 进程不重启，App 会保持登录；
+  - 超过 1 天没有打开 DSH Lite，App 会在下次启动时清除本地登录 Cookie，需要重新输入访问密码（空闲过期；打开 App 即视为一次交互并续期）；
   - dsh-pocket / DSH 重启后需要重新输入一次（与浏览器行为相同）。
 
-## 功能（v2.0.5）
+## 功能（v2.1.0）
 
 - **零浮标界面**：没有顶部栏、没有主机名文字、没有悬浮按钮，WebView 占满全部可用区域。
 - **锁定竖屏**：主界面固定为竖屏，不随手机旋转切换为横屏。
@@ -37,6 +38,7 @@
 - **深色模式键盘过渡**：根布局与窗口背景同步主题色，软键盘弹出 / 收起时不再闪出白色区域。
 - **冷启动无白闪**：记住上次页面主题色并在启动瞬间应用；冷启动窗口 / Android 12+ 闪屏使用深色底，避免从后台杀掉后重开时顶部闪白。
 - **主题色稳定采样**：连续 3 次采样颜色一致才应用，忽略 DSH 页面启动过渡期间的瞬时浅色，防止状态栏在冷启动中途闪白。
+- **1 天空闲过期**：记录最后一次打开/使用时间；超过 24 小时未打开 App，下次启动时清空 WebView 中 dsh-pocket 的登录 Cookie（含 `dsh_pocket_token`）并回到访问验证页，需要重新输入 dsh-pocket 密码。打开 App 本身就算一次交互并会续期；App 在前台时每分钟续期一次。该超时只作用于 DSH Lite 的本地 Cookie，不修改 dsh-pocket 服务端（服务端 Cookie 仍为 30 天有效期）。
 - **可配置入口地址**：
   - 首次启动显示配置页，输入 `https://<dsh-host>/`（只接受合法的 HTTPS 地址）后保存；
   - 之后可**长按桌面 DSH 图标 → 「修改地址」**，或在连接失败页点「修改地址」；
@@ -62,7 +64,7 @@
 
 ### 2. 手机端安装
 
-1. 把 `dsh-lite-2.0.5.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
+1. 把 `dsh-lite-2.1.0.apk` 传到手机（USB / 网盘 / Taildrop / GitHub Release 均可）。
 2. 允许安装未知来源应用后打开 APK 安装；应用名为 **DSH**。
 3. 确认手机已经连上对应的局域网，或打开 Tailscale 并连入同一 tailnet（自建 Headscale 需 MagicDNS 能解析 `<dsh-host>`）。
 
@@ -86,6 +88,7 @@
 - 直接覆盖安装新版本 APK（与旧版使用同一签名，数据保留）。
 - 从 v1.0.0 升级到 v2.x 需要重新填一次地址（v1.0.0 使用硬编码地址）；从 v1.1.x 升级无需重新配置。
 - 同一时间只保存一个入口地址。
+- 超过 1 天没有打开 App：再次打开时会提示「超过 1 天未使用，请重新输入访问密码」，并回到 dsh-pocket 验证页。
 
 ### 6. HyperOS / MIUI 建议
 
@@ -97,7 +100,7 @@
 | 项 | 值 |
 |---|---|
 | 应用名 | DSH |
-| versionName / versionCode | `2.0.5` / `11` |
+| versionName / versionCode | `2.1.0` / `12` |
 | minSdk / targetSdk / compileSdk | 26 (Android 8.0) / 34 / 35 |
 | APK 体积 | ~29 KB |
 | applicationId | 见 `app/build.gradle` |
@@ -121,7 +124,7 @@ GitHub Actions 工作流：`.github/workflows/build-apk.yml`
   - `DSH_SIGNING_KEY_B64`：PKCS#8 DER 私钥的 base64（单行，无换行）
   - `DSH_SIGNING_CERT_B64`：X.509 证书 PEM 的 base64（单行，无换行）
 - 流程：Temurin JDK 17 + Gradle 8.11.1 → `gradle assembleRelease`（未签名）→ `zipalign` → `apksigner sign`（v2/v3 签名）→ `apksigner verify` + `aapt2 dump badging` + SHA-256
-- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.0.5.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
+- 产物：Artifact `dsh-lite-apk`，内含 `dsh-lite-2.1.0.apk`、`verify.txt`、`badging.txt`、`sha256.txt`
 
 签名密钥只在本地 `signing/`（已 gitignore）和 GitHub Secrets 中，并另行做了加密离线备份；**私钥丢失将无法覆盖升级已安装的 App**。
 
@@ -138,7 +141,7 @@ app/src/main/res/values/                   # 主题、颜色、文案
 
 ## 版本简化记录
 
-- `2.0.5`：主题色稳定采样，消除冷启动过渡期间状态栏闪白；`2.0.4`：冷启动不闪白（持久化主题色 + 深色闪屏）；`2.0.3`：修复深色模式下弹出键盘时底部闪白；`2.0.2`：状态栏 / 导航栏颜色与图标跟随 DSH 深浅色主题；`2.0.1`：主界面锁定竖屏；`2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
+- `2.1.0`：App 内 1 天空闲自动过期（清除本地登录 Cookie，需重新输入 dsh-pocket 密码）；`2.0.5`：主题色稳定采样，消除冷启动过渡期间状态栏闪白；`2.0.4`：冷启动不闪白（持久化主题色 + 深色闪屏）；`2.0.3`：修复深色模式下弹出键盘时底部闪白；`2.0.2`：状态栏 / 导航栏颜色与图标跟随 DSH 深浅色主题；`2.0.1`：主界面锁定竖屏；`2.0.0`：正式整理版 —— 零浮标界面、可配置地址（首次配置页 + 长按快捷方式 + 错误页）、新图标、完整 README。
 - `1.1.3`：移除右上角齿轮浮标；`1.1.2`：移除顶部栏只留浮标并新增长按快捷方式；`1.1.1`：顶部栏瘦身；`1.1.0`：支持可配置地址与新图标；`1.0.0`：初版。
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

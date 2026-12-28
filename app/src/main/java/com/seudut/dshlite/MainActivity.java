@@ -61,6 +61,8 @@ public class MainActivity extends Activity {
     private static final String PREFS_NAME = "dsh_lite";
     private static final String KEY_URL = "server_url";
     private static final String KEY_THEME_COLOR = "theme_color";
+    private static final String KEY_LAST_ACTIVE = "last_active";
+    private static final long IDLE_TIMEOUT_MS = 24L * 60L * 60L * 1000L;
     private static final String ACTION_EDIT_SERVER = "com.seudut.dshlite.ACTION_EDIT_SERVER";
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -106,6 +108,17 @@ public class MainActivity extends Activity {
     private EditText setupInput;
     private ValueCallback<Uri[]> filePathCallback;
     private int lastSystemBarColor = Integer.MIN_VALUE;
+    private boolean firstResume = true;
+
+    private final Runnable activityHeartbeat = new Runnable() {
+        @Override
+        public void run() {
+            if (webView != null && !isFinishing()) {
+                markActive();
+                webView.postDelayed(this, 60_000L);
+            }
+        }
+    };
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -119,14 +132,28 @@ public class MainActivity extends Activity {
             applySystemBars(savedColor);
         }
         currentUrl = normalizeUrl(prefs.getString(KEY_URL, ""));
+        long lastActive = prefs.getLong(KEY_LAST_ACTIVE, 0L);
+        boolean idleExpired = lastActive > 0L
+                && System.currentTimeMillis() - lastActive > IDLE_TIMEOUT_MS;
         boolean restored = false;
-        if (savedInstanceState != null && currentUrl != null) {
+        if (!idleExpired && savedInstanceState != null && currentUrl != null) {
             restored = webView.restoreState(savedInstanceState) != null;
         }
-        if (!restored && currentUrl != null) {
+        if (idleExpired && currentUrl != null) {
+            clearWebViewSession(() -> {
+                markActive();
+                Toast.makeText(this, "超过 1 天未使用，请重新输入访问密码", Toast.LENGTH_LONG).show();
+                webView.clearHistory();
+                loadUrl(currentUrl);
+            });
+        } else if (!restored && currentUrl != null) {
+            markActive();
             loadUrl(currentUrl);
         } else if (!restored) {
+            markActive();
             showSetup();
+        } else {
+            markActive();
         }
         if (ACTION_EDIT_SERVER.equals(getIntent().getAction())) {
             getIntent().setAction(null);
@@ -340,6 +367,29 @@ public class MainActivity extends Activity {
         if (url != null) {
             webView.loadUrl(url);
         }
+    }
+
+    /** Records that the app was opened/used; resets the 1-day idle logout timer. */
+    private void markActive() {
+        if (prefs != null) {
+            prefs.edit().putLong(KEY_LAST_ACTIVE, System.currentTimeMillis()).commit();
+        }
+    }
+
+    private boolean isIdleExpired() {
+        long lastActive = prefs.getLong(KEY_LAST_ACTIVE, 0L);
+        return lastActive > 0L && System.currentTimeMillis() - lastActive > IDLE_TIMEOUT_MS;
+    }
+
+    /** Clears the WebView cookie jar (including dsh_pocket_token) and runs onDone after removal. */
+    private void clearWebViewSession(Runnable onDone) {
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.removeAllCookies(success -> {
+            cookies.flush();
+            if (onDone != null) {
+                onDone.run();
+            }
+        });
     }
 
     private static String normalizeUrl(String raw) {
@@ -709,6 +759,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        markActive();
+        if (webView != null) {
+            webView.removeCallbacks(activityHeartbeat);
+        }
         if (webView != null) {
             webView.onPause();
             CookieManager.getInstance().flush();
@@ -733,6 +787,26 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) {
             webView.onResume();
+            webView.removeCallbacks(activityHeartbeat);
+            webView.postDelayed(activityHeartbeat, 60_000L);
+        }
+        if (firstResume) {
+            firstResume = false;
+            return;
+        }
+        if (currentUrl != null && isIdleExpired()) {
+            clearWebViewSession(() -> {
+                markActive();
+                errorView.setVisibility(View.GONE);
+                setupView.setVisibility(View.GONE);
+                progressBar.setVisibility(View.GONE);
+                webView.setVisibility(View.VISIBLE);
+                Toast.makeText(this, "超过 1 天未使用，请重新输入访问密码", Toast.LENGTH_LONG).show();
+                webView.clearHistory();
+                loadUrl(currentUrl);
+            });
+        } else {
+            markActive();
         }
     }
 
