@@ -2,7 +2,9 @@ package com.seudut.dshlite;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.ApplicationExitInfo;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -16,6 +18,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Environment;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -135,14 +138,19 @@ public class MainActivity extends Activity {
         long lastActive = prefs.getLong(KEY_LAST_ACTIVE, 0L);
         boolean idleExpired = lastActive > 0L
                 && System.currentTimeMillis() - lastActive > IDLE_TIMEOUT_MS;
+        boolean forceStopped = wasForceStopped();
+        boolean sessionExpired = idleExpired || forceStopped;
+        String expiredMessage = forceStopped
+                ? "检测到强制停止，请重新输入访问密码"
+                : "超过 1 天未使用，请重新输入访问密码";
         boolean restored = false;
-        if (!idleExpired && savedInstanceState != null && currentUrl != null) {
+        if (!sessionExpired && savedInstanceState != null && currentUrl != null) {
             restored = webView.restoreState(savedInstanceState) != null;
         }
-        if (idleExpired && currentUrl != null) {
+        if (sessionExpired && currentUrl != null) {
             clearWebViewSession(() -> {
                 markActive();
-                Toast.makeText(this, "超过 1 天未使用，请重新输入访问密码", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, expiredMessage, Toast.LENGTH_LONG).show();
                 webView.clearHistory();
                 loadUrl(currentUrl);
             });
@@ -379,6 +387,34 @@ public class MainActivity extends Activity {
     private boolean isIdleExpired() {
         long lastActive = prefs.getLong(KEY_LAST_ACTIVE, 0L);
         return lastActive > 0L && System.currentTimeMillis() - lastActive > IDLE_TIMEOUT_MS;
+    }
+
+    /**
+     * Android 11+ records why the previous process died. A user-requested exit
+     * (reason USER_REQUESTED) is what Force Stop produces in Settings / adb.
+     * Normal background reclamation, crashes, and package updates have other reasons.
+     */
+    private boolean wasForceStopped() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return false;
+        }
+        try {
+            ActivityManager manager =
+                    (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager == null) {
+                return false;
+            }
+            List<ApplicationExitInfo> infos =
+                    manager.getHistoricalProcessExitReasons(getPackageName(), 0, 20);
+            for (ApplicationExitInfo info : infos) {
+                if (getPackageName().equals(info.getProcessName())) {
+                    return info.getReason() == ApplicationExitInfo.REASON_USER_REQUESTED;
+                }
+            }
+        } catch (Exception ignored) {
+            // Best effort: older/OEM ROMs that restrict exit-info fall back to idle expiry only.
+        }
+        return false;
     }
 
     /** Clears the WebView cookie jar (including dsh_pocket_token) and runs onDone after removal. */
