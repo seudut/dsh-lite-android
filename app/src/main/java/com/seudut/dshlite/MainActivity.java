@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private String currentUrl;
+    private FrameLayout rootView;
     private WebView webView;
     private ProgressBar progressBar;
     private LinearLayout errorView;
@@ -117,11 +118,11 @@ public class MainActivity extends Activity {
     }
 
     private void buildUi() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(getColor(R.color.page_bg));
+        rootView = new FrameLayout(this);
+        rootView.setBackgroundColor(getColor(R.color.page_bg));
 
         FrameLayout content = new FrameLayout(this);
-        root.addView(content, new FrameLayout.LayoutParams(MP, MP));
+        rootView.addView(content, new FrameLayout.LayoutParams(MP, MP));
 
         webView = new WebView(this);
         webView.setBackgroundColor(getColor(R.color.page_bg));
@@ -181,7 +182,7 @@ public class MainActivity extends Activity {
         setupView.setVisibility(View.GONE);
         content.addView(setupView, new FrameLayout.LayoutParams(MP, MP));
 
-        setContentView(root);
+        setContentView(rootView);
     }
 
     private LinearLayout buildSetupView() {
@@ -597,6 +598,13 @@ public class MainActivity extends Activity {
         Window window = getWindow();
         window.setStatusBarColor(color);
         window.setNavigationBarColor(color);
+        if (rootView != null) {
+            rootView.setBackgroundColor(color);
+        }
+        // Keep the window/decor background in sync as well: while the IME animates
+        // (adjustResize), any temporarily exposed strip would otherwise flash the
+        // light theme windowBackground from styles.xml.
+        window.getDecorView().setBackgroundColor(color);
         double luminance = (0.2126 * Color.red(color)
                 + 0.7152 * Color.green(color)
                 + 0.0722 * Color.blue(color)) / 255.0;
