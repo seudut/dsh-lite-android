@@ -22,8 +22,10 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -44,6 +46,8 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Minimal WebView shell for DSH Pocket served on a private tailnet.
@@ -60,6 +64,21 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE_CHOOSER = 1001;
     private static final int MP = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WC = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final Pattern CSS_RGB = Pattern.compile(
+            "rgba?\\(\\s*([0-9.]+)(?:\\s*,\\s*|\\s+)([0-9.]+)(?:\\s*,\\s*|\\s+)([0-9.]+)");
+    private static final String THEME_PROBE_JS = """
+            (function(){try{
+              var send=function(){
+                var c='';
+                var m=document.querySelector('meta[name="theme-color"]');
+                if(m&&m.content){c=m.content;}
+                if(!c&&document.body){c=getComputedStyle(document.body).backgroundColor;}
+                if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent'){c=getComputedStyle(document.documentElement).backgroundColor;}
+                if(window.DshLiteTheme&&window.DshLiteTheme.setColor){window.DshLiteTheme.setColor(c||'');}
+              };
+              if(!window.__dshLiteThemeHook){window.__dshLiteThemeHook=true;send();setInterval(send,700);}else{send();}
+            }catch(e){}})();
+            """;
 
     private SharedPreferences prefs;
     private String currentUrl;
@@ -70,6 +89,7 @@ public class MainActivity extends Activity {
     private LinearLayout setupView;
     private EditText setupInput;
     private ValueCallback<Uri[]> filePathCallback;
+    private int lastSystemBarColor = Integer.MIN_VALUE;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -246,6 +266,7 @@ public class MainActivity extends Activity {
         progressBar.setVisibility(View.GONE);
         setupInput.setText(currentUrl == null ? "" : currentUrl);
         setupView.setVisibility(View.VISIBLE);
+        applySystemBars(getColor(R.color.page_bg));
     }
 
     private void showSettingsDialog() {
@@ -290,6 +311,7 @@ public class MainActivity extends Activity {
         progressBar.setVisibility(View.GONE);
         setupView.setVisibility(View.GONE);
         webView.setVisibility(View.VISIBLE);
+        applySystemBars(getColor(R.color.page_bg));
         webView.clearHistory();
         loadUrl(url);
     }
@@ -352,6 +374,7 @@ public class MainActivity extends Activity {
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(webView, false);
+        webView.addJavascriptInterface(new ThemeBridge(), "DshLiteTheme");
 
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setWebViewClient(new WebViewClient() {
@@ -375,6 +398,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 progressBar.setVisibility(View.GONE);
                 CookieManager.getInstance().flush();
+                view.evaluateJavascript(THEME_PROBE_JS, null);
             }
 
             @Override
@@ -507,7 +531,89 @@ public class MainActivity extends Activity {
             errorView.setVisibility(View.VISIBLE);
             webView.setVisibility(View.GONE);
             progressBar.setVisibility(View.GONE);
+            applySystemBars(getColor(R.color.page_bg));
         });
+    }
+
+    /**
+     * Theme bridge: the DSH web UI writes its computed body background into
+     * <meta name="theme-color">. We mirror that color onto the Android system bars
+     * so the status/navigation bars blend with the page in both light and dark themes.
+     */
+    private final class ThemeBridge {
+        @JavascriptInterface
+        public void setColor(String cssColor) {
+            final Integer color = parseCssColor(cssColor);
+            if (color == null) {
+                return;
+            }
+            runOnUiThread(() -> applySystemBars(color));
+        }
+    }
+
+    private static Integer parseCssColor(String cssColor) {
+        if (cssColor == null) {
+            return null;
+        }
+        String value = cssColor.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        try {
+            if (value.startsWith("#")) {
+                String hex = value.substring(1);
+                if (hex.length() == 3) {
+                    hex = "" + hex.charAt(0) + hex.charAt(0)
+                            + hex.charAt(1) + hex.charAt(1)
+                            + hex.charAt(2) + hex.charAt(2);
+                }
+                if (hex.length() == 6) {
+                    return Color.parseColor("#" + hex);
+                }
+                return null;
+            }
+            Matcher matcher = CSS_RGB.matcher(value);
+            if (matcher.find()) {
+                int r = clampColor(Math.round(Float.parseFloat(matcher.group(1))));
+                int g = clampColor(Math.round(Float.parseFloat(matcher.group(2))));
+                int b = clampColor(Math.round(Float.parseFloat(matcher.group(3))));
+                return Color.rgb(r, g, b);
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static int clampColor(int value) {
+        return Math.max(0, Math.min(255, value));
+    }
+
+    private void applySystemBars(int color) {
+        if (color == lastSystemBarColor) {
+            return;
+        }
+        lastSystemBarColor = color;
+        Window window = getWindow();
+        window.setStatusBarColor(color);
+        window.setNavigationBarColor(color);
+        double luminance = (0.2126 * Color.red(color)
+                + 0.7152 * Color.green(color)
+                + 0.0722 * Color.blue(color)) / 255.0;
+        boolean darkBackground = luminance < 0.5;
+        View decor = window.getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        if (darkBackground) {
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        } else {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        decor.setSystemUiVisibility(flags);
+        if (webView != null) {
+            webView.setBackgroundColor(color);
+        }
     }
 
     private void hideError() {
