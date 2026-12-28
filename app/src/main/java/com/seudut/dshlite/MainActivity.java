@@ -69,15 +69,29 @@ public class MainActivity extends Activity {
             "rgba?\\(\\s*([0-9.]+)(?:\\s*,\\s*|\\s+)([0-9.]+)(?:\\s*,\\s*|\\s+)([0-9.]+)");
     private static final String THEME_PROBE_JS = """
             (function(){try{
-              var send=function(){
+              var read=function(){
                 var c='';
                 var m=document.querySelector('meta[name="theme-color"]');
                 if(m&&m.content){c=m.content;}
                 if(!c&&document.body){c=getComputedStyle(document.body).backgroundColor;}
                 if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent'){c=getComputedStyle(document.documentElement).backgroundColor;}
-                if(window.DshLiteTheme&&window.DshLiteTheme.setColor){window.DshLiteTheme.setColor(c||'');}
+                return c||'';
               };
-              if(!window.__dshLiteThemeHook){window.__dshLiteThemeHook=true;send();setInterval(send,700);}else{send();}
+              var send=function(){
+                var c=read();
+                if(!c){return;}
+                var last=window.__dshLiteThemeColor;
+                if(c===last){window.__dshLiteThemeCandidate='';window.__dshLiteThemeCount=0;return;}
+                if(c===window.__dshLiteThemeCandidate){window.__dshLiteThemeCount=(window.__dshLiteThemeCount||0)+1;}
+                else {window.__dshLiteThemeCandidate=c;window.__dshLiteThemeCount=1;}
+                if(window.__dshLiteThemeCount>=3){
+                  window.__dshLiteThemeColor=c;
+                  window.__dshLiteThemeCandidate='';
+                  window.__dshLiteThemeCount=0;
+                  if(window.DshLiteTheme&&window.DshLiteTheme.setColor){window.DshLiteTheme.setColor(c);}
+                }
+              };
+              if(!window.__dshLiteThemeHook){window.__dshLiteThemeHook=true;send();setInterval(send,500);}
             }catch(e){}})();
             """;
 
