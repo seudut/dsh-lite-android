@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
                 if(m&&m.content){c=m.content;}
                 if(!c&&document.body){c=getComputedStyle(document.body).backgroundColor;}
                 if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent'){c=getComputedStyle(document.documentElement).backgroundColor;}
+                if(c==='rgba(0, 0, 0, 0)'||c==='transparent'){c='';}
                 return c||'';
               };
               var setAppTheme=function(c){
